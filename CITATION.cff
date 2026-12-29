@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "Please cite the software version used and the accompanying paper."
+title: "Tricritical: numerical code for Tricritical Dynamics Reveal Black Hole Interior Geometry"
+type: software
+version: "1.0.0"
+license: MIT
+authors:
+  - family-names: Yang
+    given-names: Fu-Guo
+abstract: >-
+  This software computes equal-entropy coexistence in Einstein-Maxwell-scalar
+  gravity and reconstructs the angular Kasner exponent from the exterior
+  radial growth rate. Independent interior integrations test the prediction
+  on 35 asymptotically flat and anti-de Sitter black-hole equilibria.
+  The program regenerates both figures and the numerical tables from the
+  field equations without external datasets.
+keywords:
+  - general relativity
+  - black-hole interiors
+  - scalarization
+  - tricriticality
+  - Kasner exponents
+  - linear perturbations
