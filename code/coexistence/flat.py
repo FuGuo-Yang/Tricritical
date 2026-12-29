@@ -107,12 +107,15 @@ def mass_source(e, z, c, offset=2e-8, tol=5e-14):
     return (end-derivative(0.,end)*1e-12)[:2]
 
 
-def equal_area(cal,d):
+def equal_area(cal, d, *, useRefinedTolerances=True):
     """Find the finite-hair zero-source state with the RN area, at fixed M and Q.
 
     The leading tricritical amplitudes seed the root only. The charge z is
     expressed in horizon units. The physical charge is 2z/(1+z²) at M=1.
+    The alternative settings vary both the mass-difference integration and
+    the independent zero-source shooting check on the large-amplitude state.
     """
+    tol, offset = (5e-14, 2e-8) if useRefinedTolerances else (3e-13, 5e-8)
     a=cal['a_star']+d
     c=(cal['a2'],a,cal['a6'])
     g=cal['g_slope']*d
@@ -124,7 +127,7 @@ def equal_area(cal,d):
         return t[0]*e0,q,q/(1+math.sqrt(1-q*q))
     def equations(t):
         e,q,z=unpack(t)
-        return mass_source(e,z,c)/(d*d)
+        return mass_source(e, z, c, offset=offset, tol=tol)/(d*d)
     def jac(t):
         steps=np.diag([1e-4,2e-3])
         return np.column_stack([(equations(t+h)-equations(t-h))/(2*np.linalg.norm(h))
@@ -133,7 +136,7 @@ def equal_area(cal,d):
     et,q,z=unpack(result.x)
     if np.linalg.norm(result.fun)>1e-5 or not .8 < result.x[0] < 1.2:
         raise RuntimeError(str(result))
-    state=solveZeroSource(et,c,True)
+    state=solveZeroSource(et,c,useRefinedTolerances)
     if abs(state['q']-q)>1e-12:
         raise RuntimeError('Charge mismatch after the independent exterior solve')
     state.update(area_root_charge=q,scaled_residual=result.fun.tolist())

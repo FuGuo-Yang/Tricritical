@@ -171,15 +171,17 @@ def fitExterior(
     )
 
 
-def flat_calibration(a2, a6):
+def flat_calibration(a2, a6, *, refine_hierarchy=False):
     """Calculate RN onset, zero-mode hierarchy, D and C at fixed M=1.
 
-    Return scalar coefficients and the critical horizon normalization. No
-    nonlinear interior is used to obtain the reconstruction coefficient C.
+    The optional refinement changes both variational solves at the same
+    RN onset. Only the critical mode and exterior hierarchy enter C.
     """
     critical = criticalRn(a2)
-    base, _ = solveExteriorJets(critical['QH'],a2,0.)
-    tuned, _ = solveExteriorJets(critical['QH'],a2,base['a4_star'],a6)
+    base, _ = solveExteriorJets(critical['QH'], a2, 0.,
+                                useRefinedTolerances=refine_hierarchy)
+    tuned, _ = solveExteriorJets(critical['QH'], a2, base['a4_star'], a6,
+                                 useRefinedTolerances=refine_hierarchy)
     sigma = tuned['p0']
     mass_h = (1+critical['QH']**2)/2
     D = mass_h*sigma/(1+sigma*sigma)

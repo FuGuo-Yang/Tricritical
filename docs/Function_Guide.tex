@@ -2,13 +2,13 @@
 \usepackage[margin=21mm,headheight=14pt]{geometry}
 \usepackage{amsmath,booktabs,xcolor,fancyhdr,needspace}
 \usepackage[hidelinks]{hyperref}
-\hypersetup{pdftitle={Tricritical 1.0.0 | Function Reference and Algorithm Guide},pdfauthor={Fu-Guo Yang}}
+\hypersetup{pdftitle={Tricritical 1.1.0 | Function Reference and Algorithm Guide},pdfauthor={Fu-Guo Yang}}
 \definecolor{ink}{HTML}{193B53}
 \definecolor{accent}{HTML}{176786}
 \definecolor{pale}{HTML}{EAF2F6}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{accent}\textsf{TRICRITICAL\quad /\quad 1.0.0}}
+\fancyhead[L]{\small\color{accent}\textsf{TRICRITICAL\quad /\quad 1.1.0}}
 \fancyhead[R]{\small\color{ink}\textsf{NUMERICAL METHODS}}
 \fancyfoot[L]{\small\color{ink}\textsf{Fu-Guo Yang}}
 \fancyfoot[R]{\small\color{ink}\thepage}
@@ -22,32 +22,74 @@
 {\color{ink}\sffamily\bfseries\LARGE Function Reference and Algorithm Guide}\par
 {\large\itshape Tricritical Dynamics Reveal Black Hole Interior Geometry}\par
 \medskip
-This guide follows the calculation from static fields to the independent exterior and interior solutions. Each entry gives the callable signature, its role and the returned values. File paths start at the repository root. All commands use Python 3.10 or later.
+The program predicts an angular Kasner exponent from the growth rate of an exterior radial mode. A separate integration follows the scalarized black hole inward to $r/r_H=10^{-12}$. This guide explains how to reproduce the comparison, interpret the numerical checks and locate the functions for each step.
 
-\textbf{Software release 1.0.0.} The numerical software and this guide are distributed under the MIT License. Copyright (c) 2026 Fu-Guo Yang. The full terms are in \texttt{LICENSE}.
+\textbf{Software release 1.1.0.} The numerical software and this guide are distributed under the MIT License. Copyright (c) 2026 Fu-Guo Yang. The full terms are in \texttt{LICENSE}.
 
 \subsection*{Start here}
+Run these commands from the repository root with Python 3.10 or later in a virtual environment.
 \begin{verbatim}
 python -m pip install -r requirements.txt
 python code/run.py --check
 python code/run.py --quick --workers 4
 python code/run.py --verify --workers 4
 \end{verbatim}
-The checks test known limits and independent projections. The quick run samples six equilibria. A run with no options computes all 35 equilibria and both figures. Verification adds radial node counts, 15 collocation calculations and six numerical sensitivity scans. Every invocation starts from model parameters. The solver reads no stored tables or figures.
+\texttt{--check} tests analytic limits and coefficient projections. \texttt{--quick} samples six equilibria at $d=0.002$. Without a mode flag, the driver computes 35 equilibria and both figures. \texttt{--verify} adds the tests described on the next page. Each invocation solves the equations afresh. Use \texttt{--output PATH} to keep runs in separate directories.
 
 \subsection*{Physical variables and conventions}
-The coupling argument \texttt{c} or \texttt{couplings} denotes $(a_2,a_4,a_6)$. In the AdS routines \texttt{mu} denotes $a_2$. The scalar amplitude is $\varepsilon=\psi(r_H)$. The exterior AdS variable \texttt{h} denotes $r_H$. The interior flux $h=rNe^{-\chi}$ is a different quantity. Flat solutions have $M=1$. AdS solutions have $L=1$ and $r_c=0.3$. Rates are quoted in boundary time, with $\chi(\infty)=0$.
+The coupling argument \texttt{c} or \texttt{couplings} denotes $(a_2,a_4,a_6)$, with \texttt{mu} standing for $a_2$. The horizon scalar is $\varepsilon=\psi(r_H)$. In the exterior AdS code, \texttt{h} denotes the horizon radius $r_H$. In the interior samples it denotes the flux $h=rNe^{-\chi}$. Flat solutions use $M=1$. AdS solutions use $L=1$ and $r_c=0.3$. Rates refer to the time coordinate with $\chi(\infty)=0$.
 
-For each choice of asymptotics and $(a_2,a_6)$, the critical mode and static expansion fix $C$. Each point at $d=a_4-a_*>0$ has its own coexistence charge. The exterior shooting problem gives the rate $\Omega_u$, while a separate inward integration gives $\beta_u$. The two angular exponents are compared using
+For each boundary condition and pair $(a_2,a_6)$, the critical Reissner--Nordstr\"om (RN) mode and the static source expansion fix $C$. At every $d=a_4-a_*>0$ the charge is tuned to equal entropy between RN and the larger scalarized solution. The growth rate $\Omega_u$ and the scalar gradient $\beta_u$ refer to the intermediate equilibrium at that mass and charge. The comparison uses
 \[
  C=\frac{4\mathcal D v_*}{b^4},\quad
  p_{\rm dyn}=\frac{2}{3+\sqrt{C/\Omega_u}},\quad
  p=\frac{2}{3+\beta_u^2}.
 \]
-The signed discrepancy compares the prediction with the inward integration. The fixed-equilibrium sensitivity measures how the result changes under specified numerical refinements.
-
 \tableofcontents
 \clearpage
+\section{How to read a verification run}
+A verification run writes \texttt{results.json}, \texttt{figures/} and \texttt{tables/} under \texttt{results/verify/} by default. Join records by \texttt{boundary}, \texttt{a2}, \texttt{a6} and, for individual equilibria, \texttt{d}. Keep the full precision of the CSV values, especially $Q_c$, $Q$ and $a_*$. The difference $Q_c-Q$ can be of order $10^{-12}$.
+
+\medskip
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}r l@{}}
+\toprule
+File in \texttt{tables/} & Rows & Physical content \\
+\midrule
+\texttt{calibration.csv} & 6 & Critical background, static response and $C$ \\
+\texttt{reconstruction.csv} & 35 & $Q_c-Q$, $\Omega_u$, $\beta_u$, exponents and signed discrepancies \\
+\texttt{tails.csv} & 140 & Fields, fluxes, $\ln|N|$ and scalar gradient at four radii \\
+\texttt{curvature.csv} & 24 & Two amplitude steps at two distances per family \\
+\texttt{nodes.csv} & 35 & Jacobi node counts on the RN, $u$ and eq branches \\
+\texttt{collocation.csv} & 45 & AdS spectral rates, differences from shooting and residuals \\
+\texttt{sensitivity.csv} & 6 & Changes at fixed equilibrium and after a new branch solve \\
+\texttt{reselected.csv} & 6 & Parameters and results of the repeated calculations \\
+\texttt{precision.csv} & 8 & Four interior continuations at two step counts \\
+\bottomrule
+\end{tabular*}
+\medskip
+
+\subsection*{Curvature and exterior dynamics}
+At fixed $M,Q$ and couplings, eight neighboring sourced solutions give centered derivatives of the source $\psi_0$ and conjugate $\Pi$. At zero source the normalized curvature is
+\[
+ K_u=\frac{1}{\kappa}\left.\frac{\partial\Pi}{\partial\varepsilon}\right|_u
+                   \left.\frac{\partial\psi_0}{\partial\varepsilon}\right|_u.
+\]
+The two step sizes are $0.08\varepsilon_u$ and $0.12\varepsilon_u$. The ratios $\Omega_u/(-\mathcal D K_u)$ and $K_u/(-4v_*\varepsilon_u^4)$ test the dynamical and static parts of the prediction separately. The growth rate comes from radial matching. The flat solver uses a threshold estimate to bracket its root. The AdS check uses a second method, Chebyshev collocation on the same exterior background, at degrees 50, 60, 70, 80 and 90.
+
+\subsection*{Interior geometry}
+The DOP853 solver evolves $h/\varepsilon_u^2$, $J/\varepsilon_u$, $\psi$ and $\chi$ in $x=\ln(r_H/r)$ with maximum step $0.25$. Here $J=-rh\psi'$. Each solution is sampled at $r/r_H=10^{-2},10^{-4},10^{-8},10^{-12}$. The last value of $J/h$ gives the reported $\beta_u$. In the same integration a second estimate uses the variation of the metric over the interval from $10^{-4}$ to $10^{-12}$,
+\[
+ \ln|N|=\ln(|h|/r)+\chi,\quad
+ p_{\rm metric}=\frac{2}{2+\Delta\ln|N|/\Delta x}.
+\]
+A separate RK45 solve starts at $x=2\times10^{-7}$ from a horizon series for $\ln(-N)$, $-r\psi'$ and $\psi$. It uses only horizon data and couplings. The columns \texttt{beta\_rk45} and \texttt{p\_rk45} in \texttt{reconstruction.csv} give the final gradient and the exponent from the metric slope in this calculation.
+
+The logarithm avoids overflow in $N$. Products containing $e^{-\chi}$ or $Z^{-1}$ can vanish in double precision. For four solutions the verification therefore restarts at $r/r_H=10^{-2}$ with the same fields. A fourth-order Runge--Kutta integration uses 70 decimal digits, unrestricted exponents and 500 or 1000 equal steps in $x$. This comparison tests the final ten decades in radius.
+
+\subsection*{Interpreting numerical differences}
+\texttt{dynamic\_percent} is $100(p_{\rm dyn}/p-1)$. At the closest sample in each family, \texttt{combined\_percent} sums the absolute first-order responses to variations in $C$, $\Omega_u$ and $\beta_u$ at fixed equilibrium. The signed \texttt{reselected\_percent} compares $p_{\rm dyn}/p$ after repeating the calibration, selecting a new coexistence solution at the same $d$ and integrating the exterior and interior again. Both columns quantify sensitivity to the specified settings. Neither gives a total error estimate.
+\clearpage
+
 \Needspace{12\baselineskip}
 \section{Driver and study settings}
 \Needspace{9\baselineskip}
@@ -72,13 +114,13 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 {\color{accent}\sffamily\bfseries Families, entropy curves and parallel execution}\par
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright flat\_point(cal, distance, quick=False)}}\par
-\smallskip Independently solve one flat equal-entropy saddle, its rate and interior.\par
-{\sffamily\bfseries\color{accent}Output}\quad Point mapping with both amplitudes, Q, Omega, beta, p, reconstructed values, and the underlying background, mode and interior. The separate first-law residual uses 16 nodes in a full run and eight in quick mode.
+\smallskip Solve the flat coexistence problem and select the intermediate equilibrium.\par
+{\sffamily\bfseries\color{accent}Output}\quad Amplitudes, charge, background, mode, interior samples and reconstruction. The first-law check uses 16 nodes in a full run and eight in quick mode.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright flat\_family(a2, a6, distances, quick=False)}}\par
-\smallskip Compute one flat coupling family and all requested coexistence samples.\par
-{\sffamily\bfseries\color{accent}Output}\quad One family mapping: boundary label, calibration, ordered sample rows and elapsed time.
+\smallskip Solve a sequence of flat equilibria at the specified distances.\par
+{\sffamily\bfseries\color{accent}Output}\quad Boundary label, calibration, ordered sample rows and elapsed time.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright ads\_family(a2, a6, distances)}}\par
@@ -97,13 +139,13 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright check\_ads(a2, a6)}}\par
-\smallskip Run a single AdS calibration and sensitivity study at the closest sampled point.\par
-{\sffamily\bfseries\color{accent}Output}\quad Single-family check record at d = 0.0002. It includes the source refits, transmission and fixed-background tests.
+\smallskip Run the AdS checks at d = 0.0002 for one family.\par
+{\sffamily\bfseries\color{accent}Output}\quad Single-point record containing the hierarchy comparison, source refits, fixed-background tests, Jacobi nodes and collocation rates.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright compute\_study(quick=False, workers=4, verify=False)}}\par
-\smallskip Schedule the six flat and AdS families, entropy curves and optional independent tests.\par
-{\sffamily\bfseries\color{accent}Output}\quad Study mapping with six family records, both entropy curves, mode, elapsed time and conventions. Verification adds refinement records and independent test results. Quick mode and verification are mutually exclusive.
+\smallskip Schedule the six families and the two entropy curves. Collect the results by family.\par
+{\sffamily\bfseries\color{accent}Output}\quad Study dictionary with solutions, timing and conventions. Verification adds independent tests, sensitivities, curvature, branch reselection and precision records.
 \end{minipage}\par\smallskip
 \Needspace{12\baselineskip}
 \section{Static field equations}
@@ -132,23 +174,23 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright radialProjection(integrand, **options)}}\par
-\smallskip Integrate f(R)/R**2 dR on [1,infinity] with log-radius quadrature.\par
-{\sffamily\bfseries\color{accent}Output}\quad Tuple (integral, estimated quadrature error) from SciPy quad for the weighted integral integral\_1\textasciicircum{}infinity f(R)/R\textasciicircum{}2 dR.
+\smallskip Evaluate the radial projection of f(R)/R\textasciicircum{}2 by quadrature in log R.\par
+{\sffamily\bfseries\color{accent}Output}\quad Integral and quadrature error estimate from SciPy. The solver truncates the log-radius interval at 35.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright tailTerms(scalarField)}}\par
-\smallskip Return psi\textasciicircum{}8/(1+psi\textasciicircum{}2) and its first three scalar derivatives.\par
-{\sffamily\bfseries\color{accent}Output}\quad Four scalars: psi\textasciicircum{}8/(1+psi\textasciicircum{}2) and its first three scalar derivatives. This optional shape term is zero-weighted in the manuscript families.
+\smallskip Evaluate the optional eighth-order term in the logarithmic coupling. Its coefficient vanishes in the study.\par
+{\sffamily\bfseries\color{accent}Output}\quad The value of psi\textasciicircum{}8/(1+psi\textasciicircum{}2) and its first three scalar derivatives.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright invCoupling(scalarField, couplings)}}\par
 \smallskip Return (Y, dY/dpsi, d2Y/dpsi2), where Y = 1/Z.\par
-{\sffamily\bfseries\color{accent}Output}\quad Three dimensionless scalars: inverse electromagnetic coupling Y, its first scalar derivative, and its second scalar derivative.
+{\sffamily\bfseries\color{accent}Output}\quad Three dimensionless scalars giving the inverse electromagnetic coupling Y, its first scalar derivative, and its second scalar derivative.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright horizonSeries(horizonScalar, chargeRadiusRatio, couplings)}}\par
 \smallskip Compute the regular second-order horizon series using D=-R\textasciicircum{}2*d/dR.\par
-{\sffamily\bfseries\color{accent}Output}\quad Five horizon-series coefficients: scaled metric derivative, first and second mass derivatives, and first and second normalized scalar derivatives. Derivatives use D=-R\textasciicircum{}2 d/dR in r\_H=1 units.
+{\sffamily\bfseries\color{accent}Output}\quad Five horizon-series coefficients giving the scaled metric derivative, first and second mass derivatives, and first and second normalized scalar derivatives. Derivatives use D=-R\textasciicircum{}2 d/dR in r\_H=1 units.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright horizonState(horizonScalar, chargeRadiusRatio, couplings, signedHorizonOffset)}}\par
@@ -158,12 +200,12 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright solveExterior(horizonScalar, chargeRadiusRatio, couplings, relativeTolerance,\\ \quad horizonOffset)}}\par
 \smallskip Integrate the sourced exterior from the horizon to R = infinity.\par
-{\sffamily\bfseries\color{accent}Output}\quad Four scalars at infinity in r\_H=1 units: mass ratio M/r\_H, normalized scalar source psi\_0/epsilon, normalized scalar-tail coefficient, and horizon-clock chi\_inf. The function returns only these boundary values; use integrateRadial or the perturbation class when a dense exterior is required.
+{\sffamily\bfseries\color{accent}Output}\quad Four asymptotic quantities in horizon units including the mass ratio M/r\_H, normalized scalar source psi\_0/epsilon, normalized scalar-tail coefficient, and horizon-clock chi\_inf. The function returns only these boundary values. Use integrateRadial or the perturbation class when a dense exterior is required.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright solveBranch(horizonScalar, targetChargeMassRatio, couplings=(1.0, 0.0, 0.0),\\ \quad useRefinedTolerances=False)}}\par
-\smallskip Shoot at fixed (psi\_H, Q/M), allowing a nonzero boundary source.\par
-{\sffamily\bfseries\color{accent}Output}\quad Flat background mapping described below, rescaled to M=1. Q/M is held fixed; source is generally nonzero.
+\smallskip At fixed horizon scalar, solve for the horizon charge ratio that yields the requested Q/M.\par
+{\sffamily\bfseries\color{accent}Output}\quad Background in units M=1, including the scalar source, charge, entropy, temperature, conjugate and redshift.
 \end{minipage}\par\smallskip
 \Needspace{9\baselineskip}
 \subsection{\texorpdfstring{\texttt{code/background/ads.py}}{code/background/ads.py}}
@@ -176,12 +218,12 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright horizon(e, h, Q, c, offset)}}\par
 \smallskip Second-order horizon data in relative offset. e=psi\_H, h=r\_H, Q=charge.\par
-{\sffamily\bfseries\color{accent}Output}\quad Tuple (state, N\_r\_at\_horizon, N\_rr\_at\_horizon). state has four entries: mass, psi/epsilon, scalar flux divided by epsilon, and chi. Derivatives of N carry inverse-length and inverse-length-squared units; the clock is normalized at the horizon.
+{\sffamily\bfseries\color{accent}Output}\quad Tuple (state, N\_r\_at\_horizon, N\_rr\_at\_horizon). The state contains mass, psi/epsilon, scalar flux divided by epsilon, and chi. Derivatives of N carry inverse-length and inverse-length-squared units. The clock is normalized at the horizon.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright exterior(e, h, Q, c=(1.0, 0.0, 0.0), tol=2e-12, offset=2e-07, dense=False)}}\par
 \smallskip Solve a spherical exterior on u=r\_H/r in units L=1.\par
-{\sffamily\bfseries\color{accent}Output}\quad Background mapping described in the AdS schema: h, Q, M, source J, response B, temperature T, chi\_inf and controls. dense=True also adds the SciPy ODE solution under sol.
+{\sffamily\bfseries\color{accent}Output}\quad Background dictionary containing h, Q, M, source J, response B, temperature T, chi\_inf and controls. The option dense=True adds the SciPy ODE solution under sol.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright fixed\_mass(e, Q, c, M, h0=1.0, tol=2e-12, offset=2e-07, dense=False, reference=None)}}\par
@@ -200,21 +242,21 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright fitExterior(couplings, minimumAmplitude=0.006, maximumAmplitude=0.03, count=13, degree=4)}}\par
-\smallskip Fit the fixed-q critical source map in s = psi\_H**2.\par
-{\sffamily\bfseries\color{accent}Output}\quad Source-fit mapping giving the onset, cubic/quintic source coefficients, entropy-response normalization kappa and fit diagnostics at the supplied couplings.
+\smallskip Fit the normalized source and response at the critical Q/M as polynomials in the squared amplitude.\par
+{\sffamily\bfseries\color{accent}Output}\quad Cubic and quintic source coefficients, kappa, detuning coefficient, fitted intercept, fit window and degree.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
-\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright flat\_calibration(a2, a6)}}\par
-\smallskip Calculate RN onset, zero-mode hierarchy, D and C at fixed M=1.\par
-{\sffamily\bfseries\color{accent}Output}\quad Calibration mapping containing a\_star, v, g\_slope, sigma, D, b, C, r\_c and the underlying RN/hierarchy records, all computed from the exterior and the critical linear mode.
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright flat\_calibration(a2, a6, *, refine\_hierarchy=False)}}\par
+\smallskip Determine the flat critical mode and the static source coefficients. Set refine\_hierarchy=True for the second hierarchy calculation.\par
+{\sffamily\bfseries\color{accent}Output}\quad Calibration with a\_star, v, g\_slope, sigma, D, b, C, r\_c and the underlying RN and perturbative results.
 \end{minipage}\par\smallskip
 \Needspace{9\baselineskip}
 \subsection{\texorpdfstring{\texttt{code/critical/ads.py}}{code/critical/ads.py}}
 {\color{accent}\sffamily\bfseries AdS RN onset, source expansion and transmission}\par
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright onset(mu=1.0, h=1.0, tol=2e-13)}}\par
-\smallskip Locate the first zero-source RN mode at fixed mu and r\_H.\par
-{\sffamily\bfseries\color{accent}Output}\quad Critical RN mapping (mu, h, Qc, Mc) in ads\_background; the scalar critical charge Qc in ads\_hierarchy. The first zero of the boundary source selects the nodeless branch.
+\smallskip Scan charge below extremality at the specified horizon radius and locate the first zero of the RN scalar source.\par
+{\sffamily\bfseries\color{accent}Output}\quad Critical background dictionary with mu, h, Qc and Mc.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright coefficients(crit, a4, a6=0.0, span=0.055, tol=2e-13, offset=2e-07)}}\par
@@ -252,7 +294,7 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright couplingJets(scalarJet, quadraticCoupling, quarticCoupling, sexticCoupling)}}\par
 \smallskip Return jets of Y, Y\_psi/eps, and Y\_psipsi for psi = eps*v.\par
-{\sffamily\bfseries\color{accent}Output}\quad Three length-three arrays: the Taylor jets of Y, Y\_psi/epsilon and Y\_psipsi when psi=epsilon*v(s).
+{\sffamily\bfseries\color{accent}Output}\quad Three arrays of length three containing the Taylor coefficients of Y, Y\_psi/epsilon and Y\_psipsi when psi=epsilon*v(s).
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright solveExteriorJets(chargeRadiusRatio, quadraticCoupling, quarticCoupling,\\ \quad sexticCoupling=0.0, useRefinedTolerances=False)}}\par
@@ -289,13 +331,13 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright onset(mu, h, tol, offset)}}\par
-\smallskip Locate the first nodeless RN zero mode by scanning charge below extremality.\par
-{\sffamily\bfseries\color{accent}Output}\quad Critical RN mapping (mu, h, Qc, Mc) in ads\_background; the scalar critical charge Qc in ads\_hierarchy. The first zero of the boundary source selects the nodeless branch.
+\smallskip Locate the first nodeless RN mode using the independent linear solver.\par
+{\sffamily\bfseries\color{accent}Output}\quad Critical charge as a scalar in AdS units.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright evaluate(mu, h, tol=2e-11, offset=1e-06)}}\par
 \smallskip Return an independent AdS critical calibration from first/fifth-order ODEs.\par
-{\sffamily\bfseries\color{accent}Output}\quad Independent calibration mapping: Qc, Mc, Tc, a\_star, c4, v for a6=0 and 0.5, the sextic slope and its Green-identity estimate, source residuals, mode positivity diagnostic, and integration settings. No finite-amplitude source fitting is used.
+{\sffamily\bfseries\color{accent}Output}\quad Independent calibration with Qc, Mc, Tc, a\_star, c4, v for a6=0 and 0.5, the sextic slope and its Green-identity estimate, source residuals, mode positivity diagnostic, and integration settings. No finite-amplitude source fitting is used.
 \end{minipage}\par\smallskip
 \Needspace{12\baselineskip}
 \section{Coexistence and entropy}
@@ -313,7 +355,7 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 {\sffamily\bfseries\color{accent}Output}\quad Two-component array with the mass difference from RN divided by the squared horizon amplitude, and the scalar source divided by the amplitude.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
-\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright equal\_area(cal, d)}}\par
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright equal\_area(cal, d, *, useRefinedTolerances=True)}}\par
 \smallskip Find the finite-hair zero-source state with the RN area, at fixed M and Q.\par
 {\sffamily\bfseries\color{accent}Output}\quad Larger-amplitude scalarized state in mass units with the coexistence charge and scaled root residuals. Its area equals that of RN.
 \end{minipage}\par\smallskip
@@ -327,8 +369,8 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 {\color{accent}\sffamily\bfseries AdS branches, potential differences and the first law}\par
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright coexistence(cr, d, tol=2e-13, offset=2e-07)}}\par
-\smallskip Solve for the two equal-entropy phases and the intermediate equilibrium at a shared mass and charge.\par
-{\sffamily\bfseries\color{accent}Output}\quad Mapping with RN horizon radius rn\_h and three-branch coexistence information. The t and u entries are independent zero-source backgrounds at the same M,Q, with t the larger-amplitude equal-entropy phase and u the intermediate equilibrium.
+\smallskip Solve the zero-source and equal-area conditions, then locate the intermediate branch at the same M and Q.\par
+{\sffamily\bfseries\color{accent}Output}\quad RN radius rn\_h, larger-amplitude state t, intermediate state u, residuals and entropy differences. Both entropy differences use the factored RN mass equation.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright potential\_sample(eps, charge, couplings, rn\_h, tol, offset)}}\par
@@ -381,7 +423,7 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright RadialPerturbationProblem.\_\_init\_\_(self, horizonScalar, chargeRadiusRatio, couplings,\\ \quad useRefinedTolerances=False, *, integrationTolerance=None, horizonStart=None)}}\par
 \smallskip Integrate mass, scalar, redshift, Jacobi field and scaled radial gradients.\par
-{\sffamily\bfseries\color{accent}Output}\quad Constructs the exterior background and constrained Jacobi solution in r\_H=1 and chi\_H=0 units. No value is returned; subsequent methods use the stored dense background.
+{\sffamily\bfseries\color{accent}Output}\quad Constructs the exterior background and constrained Jacobi solution in r\_H=1 and chi\_H=0 units. No value is returned. Subsequent methods use the stored dense background.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright RadialPerturbationProblem.radialTerms(self, logHorizonDistance)}}\par
@@ -395,8 +437,8 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright RadialPerturbationProblem.growthMode(self, outerFactor=24.0, relativeTolerance=2e-10,\\ \quad matchingRadius=1.7)}}\par
-\smallskip Find the single unstable ground mode by a genuine spectral root.\par
-{\sffamily\bfseries\color{accent}Output}\quad Mapping containing the horizon-clock rate and omega\_M, the physical growth rate after chi(infinity)=0 and M=1 normalization, together with mismatch and integration diagnostics.
+\smallskip Bracket the growing mode using the threshold estimate and solve the full radial matching problem.\par
+{\sffamily\bfseries\color{accent}Output}\quad Growth rate in horizon time and omega\_M in boundary time with M=1, plus the matching residual, bracketing estimate and numerical settings.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright RadialPerturbationProblem.backgroundInfo(self)}}\par
@@ -409,12 +451,12 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright background(b, u)}}\par
 \smallskip Evaluate mass and scaled scalar/flux/redshift from dense exterior output.\par
-{\sffamily\bfseries\color{accent}Output}\quad Tuple (m, v, f, chi) sampled from a dense AdS exterior: v=psi/epsilon and f=r\textasciicircum{}2 N exp(-chi) psi\_r/epsilon. m and f carry length units.
+{\sffamily\bfseries\color{accent}Output}\quad Tuple (m, v, f, chi) sampled from a dense AdS exterior. Here v=psi/epsilon and f=r\textasciicircum{}2 N exp(-chi) psi\_r/epsilon. m and f carry length units.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright radial\_potential(b, r)}}\par
 \smallskip Return N, chi, the master potential V, and scalar potential U at areal r.\par
-{\sffamily\bfseries\color{accent}Output}\quad Tuple (N, chi, V, U) at the requested areal radius. N and chi are dimensionless; V and the scalar contribution U have inverse-length-squared units.
+{\sffamily\bfseries\color{accent}Output}\quad Tuple (N, chi, V, U) at the requested areal radius. N and chi are dimensionless. Both V and the scalar contribution U have inverse-length-squared units.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright mismatch(b, omega, tol=2e-12, match\_factor=1.4, return\_solutions=False)}}\par
@@ -423,26 +465,34 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright growth(b, tol=2e-12, match\_factor=1.4, root\_tolerance=2e-13)}}\par
-\smallskip Find a growing-mode root and convert its rate to the boundary clock.\par
-{\sffamily\bfseries\color{accent}Output}\quad Growth-rate record in the boundary-normalized time, including Omega, the horizon-clock root, matching residual and numerical settings. Omega has inverse-length units.
+\smallskip Bracket a positive root of the AdS matching residual and convert the rate to boundary time.\par
+{\sffamily\bfseries\color{accent}Output}\quad For a growing mode, Omega, omega\_horizon and residuals. A nonnegative zero-rate mismatch produces a stability flag and the zero-rate mismatch.
 \end{minipage}\par\smallskip
 \Needspace{12\baselineskip}
 \section{Interior scalar gradient}
+\Needspace{9\baselineskip}
+\subsection{\texorpdfstring{\texttt{code/interior/sampling.py}}{code/interior/sampling.py}}
+{\color{accent}\sffamily\bfseries Direct radial sampling and metric exponent}\par
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright integrate(rhs, x0, initial, tol, epsilon, r\_h, chi\_h, flux\_scale, chi\_shift=0.0)}}\par
+\smallskip Integrate the scaled flux equations at four prescribed radii. Convert both fluxes to physical units via flux\_scale and shift chi to the boundary clock.\par
+{\sffamily\bfseries\color{accent}Output}\quad The four tail\_samples include h, J, psi, chi, log\_abs\_N, beta and p. The result also gives the final beta, p, p\_metric, their relative discrepancy, maximum gradient drift and endpoint.
+\end{minipage}\par\smallskip
 \Needspace{9\baselineskip}
 \subsection{\texorpdfstring{\texttt{code/interior/flat.py}}{code/interior/flat.py}}
 {\color{accent}\sffamily\bfseries Flat interior in logarithmic radius}\par
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright solveInterior(backgroundRow, couplings, useRefinedTolerances=False, *,\\ \quad integrationTolerance=None, horizonStart=None)}}\par
-\smallskip Continue a sourced exterior through the horizon to a redshift exit.\par
-{\sffamily\bfseries\color{accent}Output}\quad Nonlinear interior record with terminal beta and tail\_samples at chi = 60 and 90 in boundary time. Each sample gives the scaled-flux signs, gradient and relative derivative bounds.
+\smallskip Start just inside the horizon with the flat horizon series and follow the nonlinear fields to r/r\_H = 10\textasciicircum{}-12.\par
+{\sffamily\bfseries\color{accent}Output}\quad Interior dictionary from integrate(). The sampled fluxes and radial endpoint use M=1 and the time coordinate normalized at infinity.
 \end{minipage}\par\smallskip
 \Needspace{9\baselineskip}
 \subsection{\texorpdfstring{\texttt{code/interior/ads.py}}{code/interior/ads.py}}
 {\color{accent}\sffamily\bfseries AdS interior in logarithmic radius}\par
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright interior(b, tol=2e-12, offset=2e-07)}}\par
-\smallskip Continue an AdS equilibrium inward in logarithmic radius.\par
-{\sffamily\bfseries\color{accent}Output}\quad Nonlinear interior record with beta, beta\_samples and tail\_samples at chi - chi\_H = 45, 65 and 90, including signs and local bounds for both flux derivatives.
+\smallskip Use the AdS horizon series and evolve in the horizon clock to r/r\_H = 10\textasciicircum{}-12.\par
+{\sffamily\bfseries\color{accent}Output}\quad Interior dictionary from integrate(). The samples use L=1 and the time coordinate normalized at infinity.
 \end{minipage}\par\smallskip
 \Needspace{12\baselineskip}
 \section{Independent checks}
@@ -489,13 +539,67 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright check\_family(family)}}\par
-\smallskip Refine a freshly computed AdS family containing its closest point at d = 0.0002.\par
-{\sffamily\bfseries\color{accent}Output}\quad Sensitivity record with solver variations and coefficient cross-checks. Available primary-family points also carry five collocation orders per tested distance.
+\smallskip Compare source fits with the fifth-order hierarchy. Repeat the calibration and integrations with alternate settings at the closest sample.\par
+{\sffamily\bfseries\color{accent}Output}\quad Fixed-equilibrium sensitivities, coefficient comparisons, node counts for each sample and five collocation degrees at each available test distance.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
-\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright collocation\_rate(u, degree)}}\par
-\smallskip Recompute the small, real AdS growth eigenvalue by Chebyshev collocation.\par
-{\sffamily\bfseries\color{accent}Output}\quad Real growing eigenvalue in boundary time, calculated using the regular horizon equation and the source-free AdS endpoint.
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright check\_nodes(row)}}\par
+\smallskip Differentiate the static field at fixed horizon radius and charge. Count zeros on a 2049-point grid with steps 0.00015 and 0.000075 in amplitude.\par
+{\sffamily\bfseries\color{accent}Output}\quad Counts, crossing radii in horizon units and boundary sources at both steps. The check expects zero, one and zero nodes on RN, u and eq, respectively.
+\end{minipage}\par\smallskip
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright collocation\_rate(u, degree, *, return\_residual=False)}}\par
+\smallskip Scale the rows of the Chebyshev equations, fix the horizon amplitude, eliminate the interior grid values and find a zero of the horizon residual.\par
+{\sffamily\bfseries\color{accent}Output}\quad Boundary-time growth rate. With return\_residual=True the routine also returns the maximum rowwise relative residual. No shooting root enters this calculation.
+\end{minipage}\par\smallskip
+\Needspace{9\baselineskip}
+\subsection{\texorpdfstring{\texttt{code/checks/response.py}}{code/checks/response.py}}
+{\color{accent}\sffamily\bfseries Fixed-mass curvature and repeated equilibrium selection}\par
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright \_curvature(boundary, cal, row, step\_fraction)}}\par
+\smallskip Construct the fixed-mass, fixed-charge curvature using an eighth-order centered derivative of the source and conjugate.\par
+{\sffamily\bfseries\color{accent}Output}\quad Distance, fractional step, normalized curvature K, rate\_ratio and curvature\_ratio. The last two ratios are defined in the verification section.
+\end{minipage}\par\smallskip
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright \_repeat\_flat(a2, a6, d)}}\par
+\smallskip Retune the flat hierarchy and recompute coexistence, the mode and the interior at the specified d.\par
+{\sffamily\bfseries\color{accent}Output}\quad Tuple (C, Q, epsilon\_u, Omega, beta) using the alternate settings.
+\end{minipage}\par\smallskip
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright \_repeat\_ads(a2, a6, d)}}\par
+\smallskip Recompute the AdS onset, fit, transmission and coexistence solution before both radial integrations.\par
+{\sffamily\bfseries\color{accent}Output}\quad Tuple (C, Q, epsilon\_u, Omega, beta) using the alternate settings.
+\end{minipage}\par\smallskip
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright review\_family(family)}}\par
+\smallskip Differentiate the static response at d = 0.002 and at the closest sample. Reselect the closest equilibrium and repeat both radial solves.\par
+{\sffamily\bfseries\color{accent}Output}\quad Four curvature records and one end\_to\_end record containing the repeated solution and the signed percentage change in p\_dyn/p.
+\end{minipage}\par\smallskip
+\Needspace{9\baselineskip}
+\subsection{\texorpdfstring{\texttt{code/checks/metric.py}}{code/checks/metric.py}}
+{\color{accent}\sffamily\bfseries Independent metric integration from the horizon}\par
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright integrate\_metric(r\_h, charge, epsilon, couplings, cosmological\_constant)}}\par
+\smallskip Integrate log(-N), -r psi\_r and psi from a separate horizon series with RK45 in ln(ln(r\_H/r)). Use only horizon data, couplings and the cosmological constant.\par
+{\sffamily\bfseries\color{accent}Output}\quad Final gradient and angular exponent from the slope of log(-N) between r/r\_H = 1e-4 and 1e-12.
+\end{minipage}\par\smallskip
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright check\_metric(family)}}\par
+\smallskip Repeat all interiors in one family in metric variables and compare the results with the flux calculation.\par
+{\sffamily\bfseries\color{accent}Output}\quad Adds the two RK45 estimates and their absolute relative differences to each row in the supplied family. Raises an exception if the integrations disagree.
+\end{minipage}\par\smallskip
+\Needspace{9\baselineskip}
+\subsection{\texorpdfstring{\texttt{code/checks/precision.py}}{code/checks/precision.py}}
+{\color{accent}\sffamily\bfseries Multiprecision interior integration}\par
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright \_continue(row, boundary, couplings, steps)}}\par
+\smallskip Use the supplied multiprecision context to integrate from r/r\_H = 0.01 with the original exponential factors. Compare with DOP853 at all later checkpoints.\par
+{\sffamily\bfseries\color{accent}Output}\quad Largest relative changes in beta, psi and chi, relative change in p\_metric, final log10 of the redshift factor, step count and decimal precision.
+\end{minipage}\par\smallskip
+\par\smallskip\begin{minipage}{\linewidth}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright check\_precision(family)}}\par
+\smallskip Repeat the deep interior at both extreme distances for flat (1.5, 0) and AdS (1, 0) with 70 decimal digits.\par
+{\sffamily\bfseries\color{accent}Output}\quad One comparison per selected solution and step count. Other families return an empty list. The initial data come from the same double-precision solution.
 \end{minipage}\par\smallskip
 \Needspace{9\baselineskip}
 \subsection{\texorpdfstring{\texttt{code/checks/independent.py}}{code/checks/independent.py}}
@@ -503,7 +607,7 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright run\_checks()}}\par
 \smallskip Return checks of coupling derivatives, RN limits, and fifth-order coefficients.\par
-{\sffamily\bfseries\color{accent}Output}\quad Mapping of independent analytic-limit, derivative, zero-mode and projection diagnostics. Expected rounded values are comparison targets only; every solver input is recomputed.
+{\sffamily\bfseries\color{accent}Output}\quad Mapping of independent analytic-limit, derivative, zero-mode and projection diagnostics. Expected rounded values are comparison targets only. Every solver input is recomputed.
 \end{minipage}\par\smallskip
 \Needspace{12\baselineskip}
 \section{Tables and figures}
@@ -512,13 +616,13 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 {\color{accent}\sffamily\bfseries Physical checks and CSV exports}\par
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright summarize(study)}}\par
-\smallskip Return calibration, reconstruction, tail and optional refinement tables.\par
-{\sffamily\bfseries\color{accent}Output}\quad Mapping of CSV names to lists of row dictionaries. Invalid branch order, nonpositive rates or failed interior flux conditions raise an arithmetic error.
+\smallskip Convert a completed study into rows after checking the branch order, positive rates, interior signs and sampling radii.\par
+{\sffamily\bfseries\color{accent}Output}\quad Dictionary of table names and rows. The verification mode provides nine tables including the curvature and precision checks.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright write\_tables(study, destination)}}\par
-\smallskip Write full-precision CSV exports, one row per calibration, point or check.\par
-{\sffamily\bfseries\color{accent}Output}\quad Writes calibration.csv, reconstruction.csv and tails.csv. Verification also writes sensitivity.csv. Returns None.
+\smallskip Write each table returned by summarize() to a CSV file in the destination directory.\par
+{\sffamily\bfseries\color{accent}Output}\quad No return value. All runs of the study write calibration.csv, reconstruction.csv and tails.csv. Verification adds the six diagnostic files listed on page 2.
 \end{minipage}\par\smallskip
 \Needspace{9\baselineskip}
 \subsection{\texorpdfstring{\texttt{code/outputs/plots.py}}{code/outputs/plots.py}}
@@ -526,17 +630,17 @@ Each pair in \texttt{FAMILIES} selects $a_2$ and $a_6$. Its index selects the co
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright configure()}}\par
 \smallskip Set serif labels, embedded TrueType fonts and inward ticks.\par
-{\sffamily\bfseries\color{accent}Output}\quad No return value. Sets Matplotlib styles for the figures; this has no effect on the numerical calculations.
+{\sffamily\bfseries\color{accent}Output}\quad No return value. Sets Matplotlib styles for the figures. This has no effect on the numerical calculations.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright time\_geometry(families, destination)}}\par
-\smallskip Show measured p and signed reconstruction discrepancy against C/Omega.\par
-{\sffamily\bfseries\color{accent}Output}\quad No return value. Writes the two-panel dynamical reconstruction PDF using the supplied in-memory family records.
+\smallskip Plot p against C/Omega and show the signed discrepancy below. Shape labels the coupling pair and fill labels the boundary condition.\par
+{\sffamily\bfseries\color{accent}Output}\quad No return value. Writes time\_geometry.pdf from the in-memory solutions.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright entropy\_selection(curves, destination)}}\par
-\smallskip Plot selected recalculated equilibrium potentials and the limiting curve.\par
-{\sffamily\bfseries\color{accent}Output}\quad No return value. Writes the entropy-potential PDF using fresh sourced-solution records and the analytic limiting curve.
+\smallskip Select five numerical samples per boundary condition and overlay the scaled tricritical potential.\par
+{\sffamily\bfseries\color{accent}Output}\quad No return value. Writes entropy\_selection.pdf from the two sets of sourced solutions.
 \end{minipage}\par\smallskip
 \par\smallskip\begin{minipage}{\linewidth}
 \colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{ink}\small\ttfamily\raggedright generate(results, destination)}}\par

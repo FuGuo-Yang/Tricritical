@@ -1,5 +1,6 @@
 """Scientific diagnostics and publication tables derived from the current run."""
 import csv
+import math
 from pathlib import Path
 
 
@@ -8,7 +9,7 @@ def summarize(study):
 
     All discrepancies in columns ending in 'percent' use percentage points.
     The growth and gradient ratios compare separate integrations to the two
-    leading laws. The terminal-tail tests are independent of those laws.
+    leading laws. The metric slope tests the geometry in the same run.
     """
     tables = {name: [] for name in ('calibration', 'reconstruction', 'tails')}
     for family in study['families']:
@@ -31,28 +32,50 @@ def summarize(study):
             growth = rate/(4*cal['D']*cal['v']*e**4)
             gain = cal['b']*e*beta
             pstat = 2/(3+r['beta_static']**2)
+            q = r['Q'] if flat else r['coexistence']['u']['Q']
+            horizon = 1/r['exterior']['massH'] if flat else r['coexistence']['u']['h']
+            inside = r['interior']
             tables['reconstruction'].append(dict(
-                **tag, a4=cal['a_star']+r['d'], Q=r['Q'] if flat else r['coexistence']['u']['Q'],
+                **tag, a4=cal['a_star']+r['d'], Q=q,
+                Qc_minus_Q=tables['calibration'][-1]['Q_c']-q, r_H=horizon,
                 epsilon_eq=r['epsilon_eq'], epsilon_u=e, Omega=rate, beta=beta,
                 p=r['p'], p_dyn=r['p_dynamic'], p_stat=pstat,
+                p_metric=inside['p_metric'], metric_relative_difference=inside['p_metric_relative_difference'],
+                beta_relative_drift=inside['tail_drift'],
                 dynamic_percent=r['p_error_percent'], static_percent=100*(pstat/r['p']-1),
                 growth_ratio=growth, gradient_ratio=gain, product_ratio=r['product_over_C'],
-                matching_residual=r['mode']['residual']))
-            samples = r['interior']['tail_samples']
-            if len(samples) != (2 if flat else 3):
-                raise ArithmeticError('Incomplete endpoint sequence')
-            for sample in samples:
-                if not (sample['h_relative_bound'] < 1 and
-                        sample['beta']/(1+sample['h_relative_bound']) > 2 and
-                        sample['positive_scalar_negative_fluxes']):
-                    raise ArithmeticError(f'Tail criterion failed at {tag}')
+                matching_residual=r['mode']['residual'], **r.get('metric_check', {})))
+            samples = inside['tail_samples']
+            radii = (1e-2, 1e-4, 1e-8, 1e-12)
+            if len(samples) != len(radii):
+                raise ArithmeticError(f'Incomplete interior sequence at {tag}')
+            for sample, radius in zip(samples, radii):
+                if not (math.isclose(sample['r_over_rH'], radius, rel_tol=1e-10)
+                        and sample['positive_scalar_negative_fluxes']
+                        and math.isfinite(sample['log_abs_N'])):
+                    raise ArithmeticError(f'Invalid interior sample at {tag}')
                 tables['tails'].append(dict(**tag, **sample,
                     beta_relative_drift=abs(sample['beta']/beta-1)))
     for check in study.get('checks', []):
+        group = {key: check[key] for key in ('boundary','a2','a6')}
         s = check['sensitivity']
-        row = {key: check[key] for key in ('boundary','a2','a6')}
-        row.update({k:s[k] for k in ('d','C_percent','Omega_percent','beta_percent','combined_percent')})
-        tables.setdefault('sensitivity', []).append(row)
+        summary = {key:s[key] for key in ('d','C_percent','Omega_percent','beta_percent','combined_percent')}
+        summary['reselected_percent'] = check['end_to_end']['change_percent']
+        tables.setdefault('sensitivity', []).append(dict(**group, **summary))
+        tables.setdefault('reselected', []).append(dict(**group, **check['end_to_end']))
+        for sample in check['curvature']:
+            tables.setdefault('curvature', []).append(dict(**group, **sample))
+        for sample in check['precision']:
+            tables.setdefault('precision', []).append(dict(**group, **sample))
+        for sample in check.get('collocation', []):
+            tables.setdefault('collocation', []).append(dict(**group, **sample))
+        for sample in check['nodes']:
+            counts = sample['counts']
+            repeat = sample.get('counts_refined', {})
+            rec = dict(**group, d=sample['d'], **counts)
+            for name in ('RN', 'u', 'eq'):
+                rec[name+'_refined'] = repeat.get(name)
+            tables.setdefault('nodes', []).append(rec)
     return tables
 
 

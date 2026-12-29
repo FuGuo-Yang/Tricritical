@@ -35,7 +35,7 @@ def main():
     modes.add_argument("--quick", action="store_true",
                        help="Test six equilibria at d = 0.002 on reduced entropy grids.")
     modes.add_argument("--verify", action="store_true",
-                       help="Recompute the 35 points, both figures and all numerical checks.")
+                       help="Recompute all 35 points, both figures, curvature, branch and precision tests.")
     parser.add_argument("--workers", type=int, default=4,
                         help="Number of worker processes for a study (default 4).")
     parser.add_argument("--output", type=Path,

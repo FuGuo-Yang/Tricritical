@@ -1,57 +1,58 @@
 # Tricritical
 
-**Software version 1.0.0** · [MIT License](LICENSE)
+**Version 1.1.0** · [MIT License](LICENSE) · [Zenodo, all versions](https://doi.org/10.5281/zenodo.25735607)
 
-Numerical code for **Tricritical Dynamics Reveal Black Hole Interior Geometry** by Fu-Guo Yang.
+Numerical code for *Tricritical Dynamics Reveal Black Hole Interior Geometry* by Fu-Guo Yang.
 
-The program reconstructs the angular Kasner exponent from the growth rate of a radial perturbation outside a scalarized black hole. It tests this prediction by integrating the nonlinear interior equations independently. The study covers three coupling families in both asymptotically flat and anti-de Sitter (AdS) spacetimes.
+This program computes the growth rate of a radial perturbation outside a scalarized black hole. It uses that rate and a separate calibration at the onset of scalarization to predict the angular Kasner exponent near the singularity. An inward integration of the nonlinear field equations tests the prediction on 14 asymptotically flat and 21 anti-de Sitter (AdS) equilibria.
 
-## Run the calculation
+## Reproduce the study
 
-Use Python 3.10 or later with NumPy, SciPy and Matplotlib. From the repository root, run
+Use Python 3.10 or later in a virtual environment. From the repository root, run
 
 ```bash
 python -m pip install -r requirements.txt
-python code/run.py --check
 python code/run.py --verify --workers 4
 ```
 
+The complete run writes two vector figures, nine CSV tables and a detailed JSON report under `results/verify/`. The [reproduction guide](docs/REPRODUCTION.md) maps each file to the underlying calculation and lists results from the tested environment.
+
 | Command | Calculation | Default output |
 | --- | --- | --- |
-| `python code/run.py --check` | Analytic limits and independent projections | `results/check/` |
-| `python code/run.py --quick` | Six points at d = 0.002 and reduced entropy grids | `results/quick/` |
-| `python code/run.py` | All 35 equilibria and both figures | `results/full/` |
-| `python code/run.py --verify` | Complete study plus all checks for Tables S1–S5 | `results/verify/` |
+| `python code/run.py --check` | Analytic limits and coefficient projections | `results/check/checks.json` |
+| `python code/run.py --quick` | Six equilibria at $a_4-a_\ast=0.002$ with reduced entropy grids | `results/quick/` |
+| `python code/run.py` | All 35 equilibria, both figures and three primary tables | `results/full/` |
+| `python code/run.py --verify` | Full study, independent checks and sensitivity tests | `results/verify/` |
 
-Use `--workers 1` for a single worker or `--output path` to choose a destination. Each study writes numerical tables to `tables/`, vector plots to `figures/` and a detailed `results.json` report inside the output directory. A check-only run writes `checks.json`.
+Use `--workers 1` for a single worker or `--output path` to choose a destination. Each run solves the equations afresh. The program reads no precomputed physical data or earlier outputs. The [figure previews](figures/) are provided for comparison. After installing NumPy, SciPy, Matplotlib and mpmath, the numerical runs need no network access or TeX installation.
 
-Every invocation recomputes the requested solutions from the field equations. The code reads no precomputed physical data, reports or plots. The PDFs in [figures/](figures/) are previews. Numerical runs require neither a network connection nor a TeX installation once the Python dependencies are installed.
+## What changed in 1.1.0
 
-## Find a calculation
+- The interior integration reaches $r/r_H=10^{-12}$. Four radii record the scalar and metric, and four selected solutions undergo a second integration over the last ten decades in radius at 70-digit precision.
+- Fixed-mass, fixed-charge variations of the static solutions test the relation between the growth rate and the entropy-potential curvature. Repeating the coexistence calculation tests how the choice of equilibrium affects the reconstruction.
+- A separate RK45 integration from the horizon checks the scalar gradient and metric exponent on all 35 equilibria.
+- All three AdS families now have radial node counts and Chebyshev checks of the growth rate. The AdS entropy calculation retains the small difference between horizon radii.
 
-[run.py](code/run.py) is the entry point. [settings.py](code/settings.py) lists the couplings and sampling grids. [workflow.py](code/workflow.py) runs the families and passes the computed solutions to the checks and outputs.
+## Code and documentation
 
-| Directory | Physical or numerical task |
+[run.py](code/run.py) selects the run mode, [settings.py](code/settings.py) specifies the coupling families and distances from tricriticality, and [workflow.py](code/workflow.py) coordinates the calculations.
+
+| Directory | Calculation |
 | --- | --- |
-| [background/](code/background/) | Static fields, regular horizon data and fixed-mass shooting |
-| [critical/](code/critical/) | RN zero mode, source coefficients through fifth order and calibration of C |
+| [background/](code/background/) | Static fields, horizon regularity and fixed-mass shooting |
+| [critical/](code/critical/) | Reissner–Nordström zero mode, source expansion through fifth order and calibration of $C$ |
 | [coexistence/](code/coexistence/) | Equal-entropy phases, intermediate equilibria and first-law checks |
-| [modes/](code/modes/) | Exterior perturbation equation and growth-rate matching |
-| [interior/](code/interior/) | Inward integration, terminal scalar gradient and endpoint tests |
-| [checks/](code/checks/) | Node counts, independent collocation, analytic limits and sensitivity scans |
-| [outputs/](code/outputs/) | Numerical tables and vector figures |
+| [modes/](code/modes/) | Radial perturbations and growth rates in boundary time |
+| [interior/](code/interior/) | Inward evolution, logarithmic scalar gradient and metric slope |
+| [checks/](code/checks/) | Curvature, branch selection, node counts, spectral checks, precision and sensitivity |
+| [outputs/](code/outputs/) | CSV tables and vector figures |
 
-Within each physical task, `flat.py` and `ads.py` implement the two boundary conditions. For example, compare [flat modes](code/modes/flat.py) and [AdS modes](code/modes/ads.py) for the exterior boundary conditions. The independent interior integrations are in [interior/](code/interior/).
-
-## Documentation
-
-- [Function reference and algorithm guide](docs/Function_Guide.pdf) and [editable TeX source](docs/Function_Guide.tex)
-- [Reproduction steps, numerical checks and table definitions](docs/REPRODUCTION.md)
-- [Figure descriptions and numerical records](docs/FIGURES.md)
-- [Tested dependency versions](docs/requirements-tested.txt) and [citation metadata](CITATION.cff)
+- [Function reference and algorithm guide](docs/Function_Guide.pdf) and [TeX source](docs/Function_Guide.tex)
+- [Reproduction and numerical validation](docs/REPRODUCTION.md) and [tested dependencies](docs/requirements-tested.txt)
+- [Figure definitions and numerical records](docs/FIGURES.md)
 
 ## License and citation
 
-The numerical software and its documentation are distributed under the [MIT License](LICENSE). Copyright (c) 2026 Fu-Guo Yang.
+Copyright © 2026 Fu-Guo Yang. The software and its documentation are distributed under the [MIT License](LICENSE).
 
-When reporting results, please cite the software version used and the accompanying paper. The repository includes machine-readable [citation metadata](CITATION.cff).
+Please cite the accompanying paper and the software version used. [CITATION.cff](CITATION.cff) contains the software metadata. The [Zenodo DOI 10.5281/zenodo.25735607](https://doi.org/10.5281/zenodo.25735607) covers all versions. For an exact citation, select the corresponding release on Zenodo and use its version DOI.

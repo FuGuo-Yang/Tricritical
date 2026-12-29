@@ -149,10 +149,11 @@ def compute_study(quick=False, workers=4, verify=False):
     """Recompute all six families and both entropy curves, returning one dictionary.
 
     Full uses the paper's 14 flat and 21 AdS samples. Quick uses d=0.002 in each family and reduced entropy grids (13 and 17
-    points). Both use equal area for coexistence. An independent first-law
+    points). Both use equal area for coexistence. The flat first-law
     check uses eight nodes in quick mode and sixteen in full mode.
     With verify=True also check the three branches, vary solver settings,
-    and run the independent calibration and analytic tests.
+    reselect each nearest equilibrium, differentiate the static response at
+    fixed mass and charge, and run independent projection and analytic tests.
     """
     if verify and quick:
         raise ValueError('Refinements require the complete publication grid')
@@ -166,16 +167,25 @@ def compute_study(quick=False, workers=4, verify=False):
             jobs.append(pool.submit(flat_family,a2,a6,QUICK_DISTANCES if quick else FLAT_DISTANCES[i],quick))
             jobs.append(pool.submit(ads_family,a2,a6,QUICK_DISTANCES if quick else ADS_DISTANCES))
         if verify:
+            from checks.response import review_family
+            from checks.precision import check_precision
+            from checks.metric import check_metric
             from checks import ads as ads_checks
             from checks import flat as flat_checks
             from checks.independent import run_checks
             test_job=pool.submit(run_checks)
+            response_jobs={}
+            precision_jobs={}
         for future in as_completed(jobs):
             family=future.result()
             families.append(family)
             if verify:
+                check_metric(family)
                 module=ads_checks if family['boundary']=='AdS' else flat_checks
                 extra.append(pool.submit(module.check_family,family))
+                key=(family['boundary'],family['calibration']['a2'],family['calibration']['a6'])
+                response_jobs[key]=pool.submit(review_family,family)
+                precision_jobs[key]=pool.submit(check_precision,family)
             if family['calibration']['a2']==1. and family['calibration']['a6']==0.:
                 if family['boundary']=='flat':
                     flat_curve=pool.submit(flat_entropy,family['calibration'],13 if quick else 49)
@@ -185,6 +195,9 @@ def compute_study(quick=False, workers=4, verify=False):
         entropy=[flat_curve.result(),ads_curve.result()]
         for job in as_completed(extra):
             check=job.result()
+            key=(check['boundary'],check['a2'],check['a6'])
+            check.update(response_jobs[key].result())
+            check['precision']=precision_jobs[key].result()
             checks.append(check)
             print('Refined',check['boundary'],check['a2'],check['a6'],
                   'sensitivity (%)',check['sensitivity']['combined_percent'],flush=True)

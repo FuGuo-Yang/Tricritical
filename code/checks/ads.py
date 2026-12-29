@@ -1,4 +1,4 @@
-"""AdS refits, fixed-background refinements and independent hierarchy checks."""
+"""AdS source fits, numerical sensitivities, Jacobi nodes and spectral checks."""
 
 from math import isclose, sqrt
 
@@ -93,40 +93,88 @@ def check_family(family):
                        C_alternate_transmission=tr["C_predicted"],
                        mode_variants=modes, beta_samples=row["interior"]["beta_samples"],
                        beta_samples_alternate=extra["beta_samples"])
-    result = dict(boundary="AdS", a2=a2, a6=a6, sensitivity=sensitivity,
-                  hierarchy_check=comparison)
-    if (a2, a6) == (1., 0.):
-        spectral = []
-        for sample in family["rows"]:
-            if sample["d"] not in (.005, .002, .0002):
-                continue
-            for degree in (50, 60, 70, 80, 90):
-                check = collocation_rate(sample["coexistence"]["u"], degree)
-                delta = 100 * (check / sample["Omega"] - 1)
-                if check <= 0 or abs(delta) > .1:
-                    raise ArithmeticError("AdS shooting and collocation disagree")
-                spectral.append(dict(d=sample["d"], degree=degree, Omega=check,
-                                     shooting=sample["Omega"], difference_percent=delta))
-        result["collocation"] = spectral
+    nodes = [check_nodes(row) for row in family["rows"]]
+    spectral = []
+    for sample in family["rows"]:
+        if sample["d"] not in (.005, .002, .0002):
+            continue
+        for degree in (50, 60, 70, 80, 90):
+            check, residual = collocation_rate(sample["coexistence"]["u"], degree,
+                                               return_residual=True)
+            delta = 100 * (check / sample["Omega"] - 1)
+            if not (check > 0 and abs(delta) <= .1):
+                raise ArithmeticError("AdS shooting and collocation disagree")
+            spectral.append(dict(d=sample["d"], degree=degree, Omega=check,
+                                 shooting=sample["Omega"], difference_percent=delta,
+                                 residual=residual))
+    return dict(boundary="AdS", a2=a2, a6=a6, sensitivity=sensitivity,
+                hierarchy_check=comparison, nodes=nodes, collocation=spectral)
+
+
+def check_nodes(row):
+    """Count exterior zeros of the static Jacobi field on RN, u and eq.
+
+    Differentiate the scalar profile at fixed r_H and Q with two fourth-order
+    centered stencils. The increasing z=r_H/r grid includes the AdS boundary
+    and the horizon. The horizon value is exactly one by normalization.
+    """
+    co = row["coexistence"]
+    u, eq = co["u"], co["t"]
+    branches = {"RN": (0., co["rn_h"]), "u": (u["e"], u["h"]),
+                "eq": (eq["e"], eq["h"])}
+    grid = .5 * (1 - np.cos(np.linspace(0., np.pi, 2049)))
+    # Extend to the horizon by the known Jacobi value, never by extrapolation.
+    grid[:-1] *= 1 / (1 + u["offset"])
+    steps = [1.5e-4, 7.5e-5]
+    result = dict(d=row["d"], steps=steps)
+    for step, suffix in zip(steps, ("", "_refined")):
+        counts, sources, radii = {}, {}, {}
+        for label, (e, h) in branches.items():
+            def profile(eps):
+                b = bg.exterior(eps, h, u["Q"], u["c"], u["tol"], u["offset"], True)
+                return eps * b["sol"].sol(grid[:-1])[1]
+
+            w = np.empty_like(grid)
+            w[:-1] = ((profile(e-2*step) - profile(e+2*step))
+                      + 8 * (profile(e+step) - profile(e-step))) / (12*step)
+            w[-1] = 1.
+            if not np.all(np.isfinite(w)) or w[0] == 0:
+                raise ArithmeticError("Degenerate AdS Jacobi field")
+            nz = np.flatnonzero(w)
+            cross = np.flatnonzero(w[nz[:-1]] * w[nz[1:]] < 0)
+            i, j = nz[cross], nz[cross+1]
+            z = grid[i] - w[i] * (grid[j]-grid[i]) / (w[j]-w[i])
+            counts[label] = len(z)
+            radii[label] = (1 / z).tolist()
+            sources[label] = float(w[0])
+        if counts != {"RN": 0, "u": 1, "eq": 0}:
+            raise ArithmeticError(f"Unexpected AdS nodes at {u['c']}, step={step}: {counts}")
+        result["counts" + suffix] = counts
+        result["radii_over_rH" + suffix] = radii
+        result["jacobi_sources" + suffix] = sources
     return result
 
 
-def collocation_rate(u, degree):
-    """Recompute the small, real AdS growth eigenvalue by Chebyshev collocation.
+def collocation_rate(u, degree, *, return_residual=False):
+    """Compute the small positive AdS growth rate by Chebyshev collocation.
 
-    In the compact coordinate z=r_H/r, write the master field as
-    exp(Omega*r_star) F(z), impose F(0)=0, and include the regular horizon
-    equation at z=1. The resulting matrix pencil is linear in Omega. Its
-    coefficients use the same static exterior as shooting, but neither
-    matching radii nor shooting eigenvalues enter this calculation.
+    In z=r_H/r, set Psi=exp(Omega*r_star) F(z), F(0)=0 and F(1)=1.
+    Eliminate the interior nodes at each trial rate and solve the regular
+    horizon equation. The static background is shared with shooting. No
+    shooting result or matching radius enters the collocation problem.
+    Return the rate in boundary time and optionally the largest rowwise
+    relative residual of the full collocation equations.
     """
     from math import exp
-    from scipy.linalg import eigvals
+    from scipy.linalg import lu_factor, lu_solve
     from modes.ads import background, radial_potential
 
     e, h, q, c = u["e"], u["h"], u["Q"], u["c"]
     b = bg.exterior(e, h, q, c, u["tol"], u["offset"], True)
-    z = .5 * (1 - np.cos(np.pi * np.arange(degree + 1) / degree))
+    # Accumulate differentiation matrices and residuals in extended precision
+    # where available. The linear solves use double precision throughout.
+    pi = np.arccos(np.longdouble(-1))
+    z = .5 * (1 - np.cos(pi * np.arange(degree + 1) / degree))
     weight = (-1.)**np.arange(degree + 1)
     weight[[0, -1]] *= .5
     diff = z[:, None] - z[None, :]
@@ -135,7 +183,7 @@ def collocation_rate(u, degree):
     D -= np.diag(D.sum(axis=1))
     D2 = D @ D
     L = np.zeros_like(D)
-    for i, t in enumerate(z[1:], 1):
+    for i, t in enumerate(z[1:].astype(float), 1):
         r = h / t
         if i < degree:
             m, v, f, chi = background(b, t)
@@ -154,8 +202,34 @@ def collocation_rate(u, degree):
             U = -2*gap*pr**2 + 2*q*q*Yp*pr/h**3 + q*q*Ypp/(2*h**4)
         L[i] = exp(-chi) * (K * D2[i] + Kz * D[i])
         L[i, i] -= exp(-chi) * (1-N+3*r*r-q*q*Y/r**2+r*r*U)
-    values = eigvals(L[1:, 1:], 2*h*D[1:, 1:])
-    real = values.real[np.isfinite(values) & (np.abs(values.imag) < 1e-10)]
-    if not real.size:
-        raise ArithmeticError("Missing real AdS collocation eigenvalue")
-    return float(real[np.argmin(abs(real))] * exp(b["chi_inf"]))
+    # The near-zero mode makes a full generalized eigenvalue solve sensitive
+    # to roundoff. A fixed horizon amplitude removes this near-null direction.
+    A, B = L[1:, 1:], 2*h*D[1:, 1:]
+    scale = np.max(abs(A), axis=1, keepdims=True)
+    A, B = A / scale, B / scale
+
+    def profile(rate):
+        matrix = A - rate*B
+        f = np.ones(degree, dtype=np.longdouble)
+        lu = lu_factor(matrix[:-1, :-1].astype(float))
+        f[:-1] = lu_solve(lu, -matrix[:-1, -1].astype(float))
+        # A residual correction also reduces sensitivity to collocation order.
+        f[:-1] -= lu_solve(lu, (matrix[:-1] @ f).astype(float))
+        return f
+
+    def horizon_residual(rate):
+        return float((A[-1] - rate*B[-1]) @ profile(rate))
+
+    # Bracket the soft mode from zero in horizon time, independently of shooting.
+    left, right = horizon_residual(0.), 1e-6
+    while left * horizon_residual(right) > 0:
+        right *= 4
+        if right > 1.:
+            raise ArithmeticError("No positive AdS collocation root found")
+    rate = brentq(horizon_residual, 0., right, xtol=1e-19, rtol=1e-13)
+    f = profile(rate)
+    residual = float(np.max(abs((A - rate*B) @ f) / ((abs(A) + rate*abs(B)) @ abs(f))))
+    if not (rate > 0 and residual < 1e-10):
+        raise ArithmeticError("AdS collocation residual too large or nonpositive rate")
+    omega = float(rate * exp(b["chi_inf"]))
+    return (omega, residual) if return_residual else omega

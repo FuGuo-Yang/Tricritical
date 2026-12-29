@@ -59,8 +59,18 @@ def time_geometry(families, destination):
         er.set_ylim(-34,5)
     handles = [Line2D([], [], color=".22", marker=m, ls="none", ms=3,
                       label=rf"$({a:g},{b:g})$") for (a,b),m in shapes.items()]
-    ax.legend(handles=handles, title=r"$(a_2,a_6)$", fontsize=7, title_fontsize=7,
+    families_key = ax.legend(handles=handles, title=r"$(a_2,a_6)$", fontsize=7, title_fontsize=7,
               handletextpad=.25, loc="upper right", labelspacing=.15, borderpad=.05)
+    ax.add_artist(families_key)
+    boundary_key = [
+        Line2D([], [], ls=":", lw=.65, color="#b33442", marker="o", ms=3.1,
+               markerfacecolor="white", markeredgewidth=.65, label="Flat"),
+        Line2D([], [], ls="-", lw=.65, color="#236ba0", marker="o", ms=3.1,
+               markerfacecolor="#236ba0", markeredgewidth=.65, label="AdS"),
+    ]
+    ax.legend(handles=boundary_key, fontsize=7, loc='lower left',
+              bbox_to_anchor=(.0,.20), handlelength=1.35, handletextpad=.4,
+              borderpad=.15, labelspacing=.2)
     ax.text(.07,.12,r"$p_{\mathrm{dyn}}$", transform=ax.transAxes, color=".23", fontsize=8)
     ax.plot([.015,.06],[.15,.15], transform=ax.transAxes, color=".23", ls="--", lw=.85)
     fig.savefig(Path(destination)/"time_geometry.pdf", bbox_inches="tight", pad_inches=.035)

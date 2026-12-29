@@ -51,7 +51,7 @@ def coefficients(crit, a4, a6=0.0, span=0.055, tol=2e-13, offset=2e-7):
         )["j"]
         for e in eps
     ]
-    # Fit in a scaled variable, preserving the independently known linear zero.
+    # Fit in a scaled variable and keep the intercept free as a check on onset.
     fit = np.polynomial.polynomial.polyfit((eps / span) ** 2, vals, 4)
     return dict(
         linear=fit[0],
